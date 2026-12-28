@@ -9,6 +9,26 @@ OWNER_NAME = "Kenneth Zheng"
 PAYEE_NAME = "Venmo Transaction"
 
 
+def _is_venmo_balance_activity(txn: dict[str, str]) -> bool:
+    funding = (txn.get("Funding Source") or "").strip()
+    destination = (txn.get("Destination") or "").strip()
+
+    if funding == VENMO_BALANCE or destination == VENMO_BALANCE:
+        return True
+
+    # Outgoing P2P paid from balance: newer exports leave funding/destination blank
+    amount = (txn.get("Amount (total)") or "").strip()
+    if (
+        txn.get("From") == OWNER_NAME
+        and txn.get("Type") == "Payment"
+        and amount.startswith("-")
+        and not funding
+    ):
+        return True
+
+    return False
+
+
 def parse_single_stmt(
     filepath: Path, include_all: bool = False
 ) -> list[dict[str, str]]:
@@ -42,11 +62,7 @@ def parse_single_stmt(
 
     transactions = []
     for txn in rows:
-        # skip bank transactions (unless --all)
-        if not include_all and (
-            txn.get("Funding Source") != VENMO_BALANCE
-            and txn.get("Destination") != VENMO_BALANCE
-        ):
+        if not include_all and not _is_venmo_balance_activity(txn):
             continue
 
         person = txn["To"] if txn["From"] == OWNER_NAME else txn["From"]
